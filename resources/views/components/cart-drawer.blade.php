@@ -2,7 +2,7 @@
     data-show-url="{{ route('cart.show') }}" data-items-url="{{ route('cart.items.store') }}"
     data-item-url="{{ route('cart.items.update', '__variant__') }}" x-data>
     <div class="offcanvas-header">
-        <h2 class="zaza-heading offcanvas-title" id="cart-title">TU CARRITO</h2>
+        <h2 class="offcanvas-title" id="cart-title">Carrito de compra</h2>
         <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="Cerrar carrito"></button>
     </div>
     <div class="offcanvas-body">
@@ -11,7 +11,10 @@
             <p role="alert" x-text="$store.cart.error"></p>
             <button x-show="!$store.cart.loaded" type="button" class="btn btn-outline-dark zaza-button" @click="$store.cart.refresh()">Volver a intentar</button>
         </div>
-        <p x-show="$store.cart.loaded && !$store.cart.items.length" x-cloak>Tu carrito está vacío.</p>
+        <div class="zaza-cart-empty" x-show="$store.cart.loaded && !$store.cart.items.length" role="status" x-cloak>
+            <i class="bi bi-cart-x" aria-hidden="true"></i>
+            <p class="mb-0">Tu carrito está vacío</p>
+        </div>
         <ul class="list-unstyled mb-0">
             <template x-for="item in $store.cart.items" :key="item.id">
                 <li class="zaza-cart-line">

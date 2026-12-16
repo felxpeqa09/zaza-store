@@ -32,7 +32,10 @@
                         </li>
                     @endforeach
                 </ul>
-                <p class="d-flex justify-content-between gap-2 fw-bold mb-0"><span>{{ $paid ? 'Total pagado' : 'Total del pedido' }}</span><span>{{ $total }}</span></p>
+                @if ($financialIssue)
+                    <p role="status">{{ $financialIssue }}</p>
+                @endif
+                <p class="zaza-checkout-total fw-bold mb-0"><span>{{ $paid ? 'Total pagado' : 'Total del pedido' }}</span><span>{{ $total }}</span></p>
             </section>
         </div>
     </section>

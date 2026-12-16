@@ -13,26 +13,44 @@ use Illuminate\Support\Facades\Mail;
 
 class PaymentReconciliation
 {
-    public function apply(PaymentStatus $status, ?string $expectedReference = null): void
+    public function apply(PaymentStatus $status, ?string $expectedReference = null): bool
     {
-        DB::transaction(function () use ($status, $expectedReference): void {
+        return DB::transaction(function () use ($status, $expectedReference): bool {
             $order = Order::query()->where('referencia', $status->reference)->lockForUpdate()->first();
             if (! $order || ($expectedReference !== null && $expectedReference !== $status->reference)
                 || $status->amount !== (string) $order->total || $status->currency !== 'COP' || ! $status->correctCollector
                 || ! preg_match('/^[a-z_]{1,40}$/D', $status->status)) {
                 Log::warning('Pago Mercado Pago discrepante.', ['payment_id' => $status->id, 'order_id' => $order?->id]);
 
-                return;
+                return $this->recordIncident($status, $expectedReference, 'datos_discrepantes');
             }
 
             $payment = $this->attempt($order, $status);
-            if (! $payment) {
-                return;
+            if ($payment->order_id !== $order->id) {
+                return $this->recordIncident($status, $expectedReference, 'pedido_distinto');
+            }
+
+            $previous = CarbonImmutable::make($payment->raw_payload['date_last_updated'] ?? null);
+            if (($previous && (! $status->updatedAt || $status->updatedAt->lt($previous)))
+                || ($payment->estado === 'approved' && in_array($status->status, ['pending', 'in_process', 'rejected', 'cancelled'], true))) {
+                return true;
+            }
+
+            $financialExceptions = ['refunded', 'charged_back', 'in_mediation'];
+            if ($previous && $status->updatedAt?->equalTo($previous) && $payment->estado !== $status->status
+                && in_array($payment->estado, $financialExceptions, true)) {
+                return $this->recordIncident($status, $expectedReference, 'estados_simultaneos');
             }
 
             $reason = $payment->raw_payload['conciliacion'] ?? null;
             if ($reason === null && $status->status === 'approved' && $order->approved_payment_id !== $status->id) {
                 $reason = $this->approve($order, $status);
+            }
+            if ($order->approved_payment_id === $status->id && $payment->estado !== $status->status
+                && in_array($status->status, $financialExceptions, true)) {
+                Log::warning('Cambio financiero en un pedido con pago aprobado.', [
+                    'order_id' => $order->id, 'payment_id' => $status->id, 'status' => $status->status,
+                ]);
             }
             $payment->update(['estado' => $status->status, 'raw_payload' => [
                 'date_last_updated' => $status->updatedAt?->toISOString(),
@@ -40,30 +58,36 @@ class PaymentReconciliation
                 'payment_method_id' => $status->method, 'payment_type_id' => $status->type,
                 'conciliacion' => $reason,
             ]]);
+            DB::table('payment_reconciliation_incidents')->where('provider_payment_id', $status->id)
+                ->whereNull('resolved_at')->where(fn ($query) => $query->whereNull('expected_reference')
+                ->orWhere('expected_reference', $status->reference))->update(['resolved_at' => now()]);
+
+            return true;
         }, 3);
     }
 
-    private function attempt(Order $order, PaymentStatus $status): ?Payment
+    private function attempt(Order $order, PaymentStatus $status): Payment
     {
-        $payment = Payment::query()->firstOrCreate([
+        return Payment::query()->firstOrCreate([
             'proveedor' => 'mercadopago', 'provider_payment_id' => $status->id,
         ], [
             'order_id' => $order->id, 'estado' => $status->status,
             'importe' => $order->total, 'moneda' => 'COP', 'raw_payload' => [],
         ]);
+    }
 
-        if ($payment->order_id !== $order->id) {
-            Log::warning('Pago Mercado Pago asociado a otro pedido.', ['payment_id' => $status->id]);
+    private function recordIncident(PaymentStatus $status, ?string $expectedReference, string $reason): bool
+    {
+        DB::table('payment_reconciliation_incidents')->upsert([[
+            'provider_payment_id' => $status->id,
+            'reference' => mb_substr($status->reference, 0, 255),
+            'expected_reference' => $expectedReference,
+            'reason' => $reason,
+            'last_seen_at' => now(),
+            'resolved_at' => null,
+        ]], ['provider_payment_id'], ['reference', 'expected_reference', 'reason', 'last_seen_at', 'resolved_at']);
 
-            return null;
-        }
-        $previous = $payment->raw_payload['date_last_updated'] ?? null;
-        if (($previous && (! $status->updatedAt || $status->updatedAt->lt(CarbonImmutable::parse($previous))))
-            || ($payment->estado === 'approved' && in_array($status->status, ['pending', 'in_process', 'rejected', 'cancelled'], true))) {
-            return null;
-        }
-
-        return $payment;
+        return false;
     }
 
     private function approve(Order $order, PaymentStatus $status): ?string
@@ -83,7 +107,7 @@ class PaymentReconciliation
             'stock_reserved_until' => null,
         ]);
         $order->loadMissing('user');
-        // The database queue row commits with this payment, so a worker can only see it after commit.
+        // La entrada de la cola se confirma junto con el pago. El proceso de cola solo puede leerla después de confirmar la transacción.
         Mail::to($order->user->email)->queue((new OrderConfirmation($order))
             ->onConnection('database')->beforeCommit());
 

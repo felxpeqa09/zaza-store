@@ -11,7 +11,7 @@ use Illuminate\Validation\ValidationException;
 
 class StockReservationService
 {
-    /** Called inside the transaction that persists the order. */
+    /** Se ejecuta dentro de la transacción que guarda el pedido. */
     public function reserve(array $quantities): array
     {
         $total = BigInteger::zero();
@@ -41,8 +41,8 @@ class StockReservationService
         return [$snapshots, $total->toInt()];
     }
 
-    /** Called with the order row locked, after reconciling its known payments. */
-    public function release(Order $order): void
+    /** Se ejecuta con la fila del pedido bloqueada, después de conciliar sus pagos conocidos. */
+    public function release(Order $order, string $state = 'EXPIRADO'): void
     {
         $items = $order->items()->orderBy('product_variant_id')->get();
         $variants = $this->lockVariants($items->pluck('product_variant_id')->filter()->all());
@@ -50,12 +50,12 @@ class StockReservationService
             $variants->get($item->product_variant_id)?->increment('stock', $item->cantidad);
         }
 
-        $order->update(['estado' => 'EXPIRADO', 'stock_reserved_until' => null]);
+        $order->update(['estado' => $state, 'stock_reserved_until' => null]);
     }
 
     private function lockVariants(array $ids): Collection
     {
-        // All inventory writers must acquire product rows before variant rows, in ID order.
+        // Toda escritura de inventario bloquea primero los productos y luego las variantes, por ID en cada grupo.
         $productIds = ProductVariant::query()->whereKey($ids)->pluck('product_id')->unique()->all();
         Product::withTrashed()->whereKey($productIds)->orderBy('id')->lockForUpdate()->get(['id']);
 

@@ -2,16 +2,14 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Product;
-use App\View\ProductDisplay;
+use App\Services\Catalog\FeaturedProducts;
 use Illuminate\View\View;
 
 class HomeController extends Controller
 {
-    public function __invoke(): View
+    public function __invoke(FeaturedProducts $featuredProducts): View
     {
-        $featured = Product::query()->activo()->destacado()->with('images')
-            ->latest('id')->limit(4)->get()->map(ProductDisplay::card(...));
+        $featured = $featuredProducts->cards();
 
         return view('store', compact('featured'));
     }

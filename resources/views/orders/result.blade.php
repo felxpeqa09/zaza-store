@@ -2,7 +2,9 @@
     <section class="container zaza-section">
         <div class="zaza-account-panel zaza-order-result">
             <h1 class="zaza-heading zaza-account-heading mb-3">
-                @if ($order->estado === 'PENDIENTE')
+                @if ($financialIssue)
+                    {{ $financialIssue }}
+                @elseif ($order->estado === 'PENDIENTE')
                     Estamos verificando tu pago
                 @elseif ($order->fecha_pago)
                     Pago confirmado

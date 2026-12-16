@@ -23,6 +23,7 @@ class ProductForm
     {
         return $schema->components([
             Section::make('Datos del producto')->columns(2)->columnSpanFull()->schema([
+                Hidden::make('edit_version'),
                 TextInput::make('nombre')->label('Nombre')->required()->maxLength(255)->live(onBlur: true)
                     ->afterStateUpdated(function (?string $state, ?string $old, Get $get, Set $set): void {
                         if (blank($get('slug')) || $get('slug') === Str::slug((string) $old)) {

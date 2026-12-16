@@ -34,6 +34,8 @@ Una ruta entrega una vista Blade o invoca un controlador. Los Form Requests vali
 
 La migración de RLS y el comando idempotente `php artisan db:enable-rls` cubren las tablas de `public`. Comprueban que el usuario conectado sea el propietario de las tablas, que ninguna fuerce RLS al propietario y que el esquema dedicado esté libre de políticas. Laravel usa su conexión de servidor con el rol propietario. [RLS en Supabase](https://supabase.com/docs/guides/database/postgres/row-level-security)
 
+La búsqueda del catálogo usa `unaccent`. La conexión de Laravel busca la función en `public` y `extensions`, y la migración reutiliza la extensión si ya está instalada. Para instalarla en `public`, PostgreSQL debe ofrecer la extensión y el rol de migraciones debe tener el permiso `CREATE` en la base de datos y en ese esquema. El rol de la aplicación necesita `USAGE` en el esquema de la extensión y `EXECUTE` sobre `unaccent(text)`. [Documentación de PostgreSQL](https://www.postgresql.org/docs/18/unaccent.html)
+
 ## Pruebas
 
 Crea una base PostgreSQL desechable de nombre terminado en `_test`. Las pruebas reinician su esquema. Deja `DB_URL` vacío y proporciona las credenciales de pruebas mediante variables de entorno. Usa `DB_SSLMODE=disable` únicamente si tu PostgreSQL local de pruebas usa un socket o carece de TLS.
@@ -49,7 +51,7 @@ Con la configuración predeterminada de PHPUnit solo se ejecutan las pruebas que
 
 Configura `HEALTH_TOKEN` con un secreto aleatorio y los secrets `HEALTH_TOKEN` y `APP_URL` en GitHub Actions. El workflow consulta `GET /health/db` cada ocho horas. En una terminal separada puedes iniciar `php artisan queue:work` y `php artisan schedule:work`. En producción usa Supervisor para el worker y un cron con `* * * * * php artisan schedule:run` desde el directorio del proyecto. El scheduler ejecuta `php artisan supabase:keepalive` cada seis horas.
 
-Los proyectos Free están sujetos a cuotas y pueden pausarse por baja actividad. Los pings no garantizan disponibilidad. Programa `scripts/backup-db.sh` con `ZAZA_BACKUP_DIR`, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` y un archivo `PGPASSFILE` con permisos 0600. El script ejecuta `pg_dump` en formato custom para el esquema de la tienda. [Planes de Supabase](https://supabase.com/pricing)
+Los proyectos Free están sujetos a cuotas y pueden pausarse por baja actividad. Los pings no garantizan disponibilidad. Programa `scripts/backup-db.sh` con `ZAZA_BACKUP_DIR`, `PGHOST`, `PGPORT`, `PGUSER`, `PGDATABASE` y un archivo `PGPASSFILE` con permisos 0600. Cada respaldo incluye `database.dump`, los avatares en `private/avatars` y los archivos de catálogo en `catalog-disk`. El manifiesto `media-manifest.json` lista las rutas referenciadas por la base. El respaldo falla si falta alguna. Para obtener una copia coherente entre la base y los archivos, pausa las escrituras durante el respaldo. Para restaurar, instala `unaccent` y `pg_trgm` en los mismos esquemas del origen. Si el destino ya tiene el esquema `public`, genera el listado con `pg_restore --list`, retira la entrada `SCHEMA - public` y usa ese listado con `pg_restore --use-list`. Conserva las rutas al copiar los archivos a sus discos originales. [Planes de Supabase](https://supabase.com/pricing)
 
 En producción usa HTTPS, `APP_DEBUG=false`, `SESSION_SECURE_COOKIE=true` y Nginx con raíz en `public/` y PHP-FPM. Después del despliegue ejecuta `php artisan filament:upgrade`, `php artisan config:cache`, `php artisan route:cache` y `php artisan view:cache`.
 
@@ -72,7 +74,7 @@ El carrito comprueba disponibilidad. La reserva de inventario se crea al iniciar
 
 El registro y el inicio de sesión están en `/registro` e `/iniciar-sesion`. La cuenta se consulta en `/cuenta` y se edita en `/cuenta/configuracion`. La foto de perfil se guarda en el disco local privado y se sirve únicamente a su dueño. Los datos de configuración y las contraseñas se actualizan en formularios distintos.
 
-Configura `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` y el esquema SMTP que corresponda. Ajusta `APP_URL` al dominio público de la tienda para generar enlaces válidos. Ejecuta `php artisan queue:work` con `QUEUE_CONNECTION=database` para entregar los correos de verificación y recuperación. Evita el mailer `log` para estos correos porque incluyen enlaces de acceso. Los enlaces de recuperación vencen a los 60 minutos. Para enviar uno, abre `/olvide-mi-contrasena`. El formulario muestra el mismo mensaje para correos registrados y desconocidos.
+Configura `MAIL_MAILER=smtp`, `MAIL_HOST`, `MAIL_PORT`, `MAIL_USERNAME`, `MAIL_PASSWORD`, `MAIL_FROM_ADDRESS` y el esquema SMTP que corresponda. Ajusta `APP_URL` al dominio público de la tienda para generar enlaces válidos. Ejecuta `php artisan queue:work` con `QUEUE_CONNECTION=database` para entregar los correos de verificación y recuperación. Evita el mailer `log` para estos correos porque incluyen enlaces de acceso. Los enlaces de recuperación vencen a las 12 horas. Para enviar uno, abre `/olvide-mi-contrasena`. El formulario muestra el mismo mensaje para correos registrados y desconocidos.
 
 La protección opcional del inicio de sesión público usa reCAPTCHA v2 con casilla. Registra el dominio con Google y configura `RECAPTCHA_ENABLED=true`, `RECAPTCHA_SITE_KEY`, `RECAPTCHA_SECRET_KEY` y, si difiere del host de `APP_URL`, `RECAPTCHA_HOSTNAME`. La clave de sitio se usa en el navegador. El secreto se usa en el servidor para comprobar la respuesta y el dominio. [Mostrar reCAPTCHA v2](https://developers.google.com/recaptcha/docs/display) y [verificar la respuesta](https://developers.google.com/recaptcha/docs/verify).
 
@@ -114,7 +116,7 @@ Fuentes de Mercado Pago Colombia:
 5. En **Eliminar**, confirma la eliminación lógica. Verifica que el producto desaparezca del catálogo y la búsqueda. Los pedidos previos conservan sus datos.
 6. En **Banners** puedes subir una imagen, editar texto y enlace, y establecer el orden y la visibilidad. El escaparate muestra el banner activo de menor orden.
 
-Los textos provisionales de privacidad, devoluciones y cookies están en `resources/views/pages`. Configura, si lo deseas, la URL HTTPS de mapa embebido con `ZAZA_MAP_EMBED_URL`. La tienda expone `/robots.txt` y `/sitemap.xml` a partir de `APP_URL`.
+Los textos provisionales de privacidad, devoluciones y cookies están en `resources/views/pages`. La tienda expone `/robots.txt` y `/sitemap.xml` a partir de `APP_URL`.
 
 ## Imágenes en Supabase Storage
 
@@ -151,6 +153,6 @@ php artisan optimize
 php artisan queue:restart
 ```
 
-En la primera instalación configura las variables `ADMIN_*` y ejecuta `php artisan db:seed --force` para cargar el catálogo de ejemplo y crear el administrador. Instala `deploy/nginx.conf` en la configuración de Nginx y valida con `nginx -t` antes de recargar. Registra `deploy/supervisor.conf`, ejecuta `supervisorctl reread` y `supervisorctl update`, y confirma que el worker está en ejecución. Instala el ejemplo de cron como archivo de `/etc/cron.d`.
+En la primera instalación configura las variables `ADMIN_*` y ejecuta `php artisan db:seed --force` para cargar las categorías y crear el administrador. En un entorno de desarrollo puedes cargar el catálogo de ejemplo con `php artisan db:seed --class=ProductSeeder`. Instala `deploy/nginx.conf` en la configuración de Nginx y valida con `nginx -t` antes de recargar. Registra `deploy/supervisor.conf`, ejecuta `supervisorctl reread` y `supervisorctl update`, y confirma que el worker está en ejecución. Instala el ejemplo de cron como archivo de `/etc/cron.d`.
 
 Comprueba en el dominio público el inicio, el acceso administrativo, las imágenes y el flujo HTTPS de prueba de Mercado Pago. Verifica la salud de PostgreSQL con el token configurado y confirma que el scheduler y el worker están activos.

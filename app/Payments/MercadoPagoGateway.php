@@ -43,8 +43,36 @@ class MercadoPagoGateway implements PaymentGateway
             'expiration_date_from' => $order->created_at->format('Y-m-d\TH:i:s.vP'),
             'expiration_date_to' => $order->stock_reserved_until->format('Y-m-d\TH:i:s.vP'),
         ]);
+
+        return $this->checkoutPreference($data);
+    }
+
+    public function recoverCheckout(Order $order): ?CheckoutPreference
+    {
+        $search = $this->send('GET', '/checkout/preferences/search', [
+            'external_reference' => $order->referencia, 'limit' => 2,
+        ]);
+        if (($search['total'] ?? null) === 0 && ($search['elements'] ?? null) === []) {
+            return null;
+        }
+        $id = $search['elements'][0]['id'] ?? null;
+        if (($search['total'] ?? null) !== 1 || ! is_string($id)
+            || ! preg_match('/^[a-zA-Z0-9_-]{1,255}$/D', $id)) {
+            throw new GatewayUnavailable('No se pudo identificar una preferencia única.');
+        }
+
+        $data = $this->send('GET', '/checkout/preferences/'.$id);
+        if (($data['id'] ?? null) !== $id || ($data['external_reference'] ?? null) !== $order->referencia) {
+            throw new GatewayUnavailable('La preferencia recuperada no pertenece al pedido.');
+        }
+
+        return $this->checkoutPreference($data);
+    }
+
+    private function checkoutPreference(array $data): CheckoutPreference
+    {
         $url = $this->environment() === 'test'
-            ? ($data['sandbox_init_point'] ?? $data['init_point'] ?? null)
+            ? ($data['sandbox_init_point'] ?? null)
             : ($data['init_point'] ?? null);
         $id = $data['id'] ?? null;
         if (! is_string($id) || $id === '' || strlen($id) > 255 || ! $this->safeCheckoutUrl($url)) {
@@ -71,6 +99,9 @@ class MercadoPagoGateway implements PaymentGateway
         }
 
         $data = $this->send('GET', '/v1/payments/'.$paymentId);
+        if (($data['live_mode'] ?? null) !== ($this->environment() === 'production')) {
+            throw new GatewayUnavailable('El modo del pago no coincide con el entorno configurado.');
+        }
         if ((string) ($data['id'] ?? '') !== $paymentId || ! is_string($data['status'] ?? null)) {
             throw new GatewayUnavailable('Respuesta de pago inválida.');
         }
@@ -81,7 +112,7 @@ class MercadoPagoGateway implements PaymentGateway
             $decimal = is_float($value) ? json_encode($value, JSON_THROW_ON_ERROR) : (string) $value;
             $amount = (string) BigDecimal::of($decimal)->toBigInteger();
         } catch (Throwable) {
-            // Fractional or malformed COP amounts are rejected during reconciliation.
+            // La conciliación rechaza los importes en COP fraccionarios o mal formados.
         }
 
         return new PaymentStatus(
@@ -182,6 +213,10 @@ class MercadoPagoGateway implements PaymentGateway
             throw new GatewayUnavailable('Mercado Pago no respondió.');
         }
 
+        if ($method === 'POST' && $path === '/checkout/preferences' && in_array($response->status(), [400, 401, 403, 422], true)) {
+            throw new CheckoutRejected('Mercado Pago rechazó la creación de la preferencia.');
+        }
+
         if (! $response->successful() || ! is_array($result = $response->json())) {
             throw new GatewayUnavailable('Mercado Pago no procesó la solicitud.');
         }
@@ -192,7 +227,7 @@ class MercadoPagoGateway implements PaymentGateway
     private function environment(): string
     {
         $value = config('mercadopago.environment');
-        if (! in_array($value, ['test', 'production'], true)) {
+        if (! in_array($value, ['test', 'production'], true) || (app()->isProduction() && $value !== 'production')) {
             throw new GatewayUnavailable('Ambiente de Mercado Pago inválido.');
         }
 
@@ -201,7 +236,7 @@ class MercadoPagoGateway implements PaymentGateway
 
     private function httpsRoute(string $name, mixed $parameters = []): string
     {
-        // Job, web and webhook contexts all use the configured canonical origin.
+        // Los trabajos, solicitudes web y webhooks usan el origen canónico configurado.
         $origin = rtrim((string) config('app.url'), '/');
         if (parse_url($origin, PHP_URL_SCHEME) !== 'https' || ! parse_url($origin, PHP_URL_HOST)) {
             throw new GatewayUnavailable('Mercado Pago requiere APP_URL pública con HTTPS.');

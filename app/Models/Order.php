@@ -46,6 +46,12 @@ class Order extends Model
         return $this->hasMany(OrderItem::class);
     }
 
+    public function approvedPayment(): BelongsTo
+    {
+        return $this->belongsTo(Payment::class, 'approved_payment_id', 'provider_payment_id')
+            ->where('proveedor', 'mercadopago');
+    }
+
     public function payments(): HasMany
     {
         return $this->hasMany(Payment::class);

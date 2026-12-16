@@ -15,10 +15,11 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->append(SecurityHeaders::class);
+        $middleware->trimStrings(except: ['email_change_password']);
         $middleware->web(append: [AuthenticateSession::class]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        $exceptions->dontFlash(['g-recaptcha-response']);
+        $exceptions->dontFlash(['g-recaptcha-response', 'email_change_password']);
         $exceptions->shouldRenderJsonWhen(
             fn (Request $request) => $request->is('api/*') || $request->expectsJson(),
         );

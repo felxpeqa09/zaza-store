@@ -18,6 +18,16 @@ final class OrderDisplay
         };
     }
 
+    public static function financialIssue(Order $order): ?string
+    {
+        return match ($order->approvedPayment?->estado) {
+            'refunded' => 'Pago reembolsado',
+            'charged_back' => 'Pago en contracargo',
+            'in_mediation' => 'Pago en disputa',
+            default => null,
+        };
+    }
+
     public static function method(?string $value): ?string
     {
         return match ($value) {

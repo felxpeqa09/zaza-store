@@ -6,6 +6,7 @@
 .phpactor.json
 .phpunit.result.cache
 /.codex
+/.ua/
 /.cursor/
 /.idea
 /.nova
@@ -22,6 +23,11 @@
 /public/js/filament
 /public/storage
 /storage/*.key
+/storage/**/*.key
+/storage/**/*.crt
+/storage/**/*.sql
+/database/*.sqlite
+/database/*.sqlite3
 /storage/pail
 /vendor
 _ide_helper.php

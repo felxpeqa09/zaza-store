@@ -27,6 +27,10 @@ class ProductController extends Controller
             'stock' => $variant->stock,
         ])->values();
 
+        if ($colors->isNotEmpty() && $variants->contains(fn (array $variant): bool => $variant['color'] === null)) {
+            $colors->push(['id' => null, 'name' => 'Sin color', 'image' => null]);
+        }
+
         $openGraph = [
             'type' => 'product', 'title' => $product->nombre.' | ZAZA STORE',
             'description' => str($product->descripcion)->stripTags()->limit(160)->toString(),

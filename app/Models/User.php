@@ -23,13 +23,13 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
     use HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, Notifiable;
 
     protected $fillable = [
-        'nombre_completo', 'email', 'password', 'telefono', 'genero',
+        'nombre1', 'nombre2', 'apellido1', 'apellido2', 'email', 'password', 'telefono', 'genero',
         'direccion', 'avatar', 'acepta_marketing',
     ];
 
     protected $attributes = ['is_admin' => false, 'acepta_marketing' => false];
 
-    protected $hidden = ['password', 'remember_token'];
+    protected $hidden = ['password', 'remember_token', 'pending_email_token'];
 
     protected function casts(): array
     {
@@ -48,7 +48,14 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function getFilamentName(): string
     {
-        return $this->nombre_completo;
+        return $this->fullName() ?? $this->email;
+    }
+
+    public function fullName(): ?string
+    {
+        $name = implode(' ', array_filter([$this->nombre1, $this->nombre2, $this->apellido1, $this->apellido2], filled(...)));
+
+        return $name === '' ? $this->nombre_completo : $name;
     }
 
     public function sendPasswordResetNotification($token): void

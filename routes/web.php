@@ -52,7 +52,9 @@ Route::get('/politica-de-privacidad', [PageController::class, 'privacy'])->name(
 Route::middleware('auth')->prefix('cuenta')->name('account.')->controller(AccountController::class)->group(function (): void {
     Route::get('/', 'show')->name('show');
     Route::get('/configuracion', 'edit')->name('edit');
-    Route::patch('/configuracion', 'update')->name('update');
+    Route::patch('/configuracion', 'update')->middleware('throttle:account-credentials')->name('update');
+    Route::get('/confirmar-correo/{token}', 'confirmEmail')
+        ->middleware(['signed', 'throttle:6,1'])->name('email.confirm');
     Route::get('/avatar', 'avatar')->name('avatar');
 });
 

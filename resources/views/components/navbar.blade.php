@@ -1,17 +1,23 @@
 <header class="zaza-header">
     <nav class="container zaza-nav navbar navbar-expand-lg" aria-label="Navegación principal">
-        <a class="zaza-brand d-inline-flex align-items-center" href="{{ route('home') }}">
-            <x-store-logo />
-        </a>
-        <button class="navbar-toggler zaza-icon-button ms-auto" type="button" data-bs-toggle="collapse" data-bs-target="#store-navigation" aria-controls="store-navigation" aria-expanded="false" aria-label="Abrir navegación">
+        <button class="navbar-toggler zaza-icon-button" type="button" data-bs-toggle="offcanvas" data-bs-target="#store-navigation" aria-controls="store-navigation" aria-haspopup="dialog" aria-label="Abrir navegación">
             <i class="bi bi-list" aria-hidden="true"></i>
         </button>
-        <div id="store-navigation" class="collapse navbar-collapse">
-            <div class="zaza-nav-links navbar-nav">
-                <a href="{{ route('home') }}" @if (request()->routeIs('home')) aria-current="page" @endif>INICIO</a>
-                @foreach (['ropa' => 'ROPA', 'zapatos' => 'ZAPATOS', 'accesorios' => 'ACCESORIOS'] as $slug => $label)
-                    <a href="{{ route('catalog', $slug) }}" @if (request()->routeIs('catalog') && request()->route('categoria') === $slug) aria-current="page" @endif>{{ $label }}</a>
-                @endforeach
+        <a class="zaza-brand d-inline-flex align-items-center" href="{{ route('home') }}">
+            <x-store-logo sizes="94px" />
+        </a>
+        <div id="store-navigation" class="zaza-nav-drawer offcanvas-lg offcanvas-start flex-lg-grow-1" tabindex="-1" aria-labelledby="store-navigation-title">
+            <div class="offcanvas-header">
+                <h2 id="store-navigation-title" class="offcanvas-title h5">Menú</h2>
+                <button type="button" class="btn-close" data-bs-theme="dark" data-bs-dismiss="offcanvas" data-bs-target="#store-navigation" aria-label="Cerrar navegación"></button>
+            </div>
+            <div class="offcanvas-body">
+                <div class="zaza-nav-links navbar-nav">
+                    <a href="{{ route('home') }}" @if (request()->routeIs('home')) aria-current="page" @endif>INICIO</a>
+                    @foreach (['ropa' => 'ROPA', 'zapatos' => 'ZAPATOS', 'accesorios' => 'ACCESORIOS'] as $slug => $label)
+                        <a href="{{ route('catalog', $slug) }}" @if (request()->routeIs('catalog') && request()->route('categoria') === $slug) aria-current="page" @endif>{{ $label }}</a>
+                    @endforeach
+                </div>
             </div>
         </div>
         <div class="zaza-nav-actions d-flex align-items-center">

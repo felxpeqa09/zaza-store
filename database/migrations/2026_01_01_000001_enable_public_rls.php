@@ -12,6 +12,6 @@ return new class extends Migration
 
     public function down(): void
     {
-        // Preserve RLS on public tables that survive a rollback.
+        // Conserva RLS en las tablas del esquema public que permanecen tras revertir la migración.
     }
 };

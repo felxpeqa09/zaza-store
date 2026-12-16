@@ -54,6 +54,7 @@ class ProductEditor
         $data += ['colors' => [], 'variants' => [], 'gallery' => []];
 
         $validation = Validator::make($data, [
+            'edit_version' => [$record ? 'required' : 'nullable', 'integer', 'min:0'],
             'nombre' => ['required', 'string', 'max:255'],
             'slug' => ['required', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/D', 'max:255', $unique],
             'descripcion' => ['required', 'string', 'max:20000'],
@@ -90,6 +91,11 @@ class ProductEditor
     private function persist(?Product $record, array $data, MediaChanges $media): array
     {
         $product = $record ? Product::query()->lockForUpdate()->findOrFail($record->id) : new Product;
+        if ($record && (int) $data['edit_version'] !== (int) $product->edit_version) {
+            $this->invalid('nombre', 'El producto cambió durante la edición. Revisa la versión actual antes de guardar.');
+        }
+
+        $product->edit_version = (int) $product->edit_version + 1;
         $product->fill(Arr::only($data, $product->getFillable()));
         $product->save();
 

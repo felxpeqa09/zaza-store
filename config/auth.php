@@ -6,12 +6,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Authentication Defaults
+    | Valores predeterminados de autenticación
     |--------------------------------------------------------------------------
     |
-    | This option defines the default authentication "guard" and password
-    | reset "broker" for your application. You may change these values
-    | as required, but they're a perfect start for most applications.
+    | Define el guard de autenticación y el gestor de recuperación de contraseñas
+    | predeterminados de la aplicación.
     |
     */
 
@@ -22,18 +21,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Authentication Guards
+    | Guards de autenticación
     |--------------------------------------------------------------------------
     |
-    | Next, you may define every authentication guard for your application.
-    | Of course, a great default configuration has been defined for you
-    | which utilizes session storage plus the Eloquent user provider.
+    | Puedes definir los guards de la aplicación. La configuración incluida usa
+    | sesiones y el proveedor de usuarios de Eloquent. Cada guard tiene un
+    | proveedor que obtiene usuarios de la base de datos u otro sistema de
+    | almacenamiento.
     |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
-    |
-    | Supported: "session"
+    | Valores compatibles: "session"
     |
     */
 
@@ -50,18 +46,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | User Providers
+    | Proveedores de usuarios
     |--------------------------------------------------------------------------
     |
-    | All authentication guards have a user provider, which defines how the
-    | users are actually retrieved out of your database or other storage
-    | system used by the application. Typically, Eloquent is utilized.
+    | Cada guard usa un proveedor para obtener usuarios. La configuración
+    | incluida usa Eloquent. Si gestionas varias tablas o modelos, puedes asignar
+    | un proveedor a cada guard.
     |
-    | If you have multiple user tables or models you may configure multiple
-    | providers to represent the model / table. These providers may then
-    | be assigned to any extra authentication guards you have defined.
-    |
-    | Supported: "database", "eloquent"
+    | Valores compatibles: "database", "eloquent"
     |
     */
 
@@ -79,20 +71,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Resetting Passwords
+    | Recuperación de contraseñas
     |--------------------------------------------------------------------------
     |
-    | These configuration options specify the behavior of Laravel's password
-    | reset functionality, including the table utilized for token storage
-    | and the user provider that is invoked to actually retrieve users.
-    |
-    | The expiry time is the number of minutes that each reset token will be
-    | considered valid. This security feature keeps tokens short-lived so
-    | they have less time to be guessed. You may change this as needed.
-    |
-    | The throttle setting is the number of seconds a user must wait before
-    | generating more password reset tokens. This prevents the user from
-    | quickly generating a very large amount of password reset tokens.
+    | Estas opciones definen la tabla de tokens, el proveedor que obtiene
+    | usuarios, el tiempo de vigencia en minutos y el intervalo mínimo en
+    | segundos entre solicitudes de un nuevo token. Una vigencia breve reduce el
+    | tiempo en que un token expuesto puede usarse.
     |
     */
 
@@ -100,19 +85,18 @@ return [
         'users' => [
             'provider' => 'users',
             'table' => env('AUTH_PASSWORD_RESET_TOKEN_TABLE', 'password_reset_tokens'),
-            'expire' => 60,
+            'expire' => 720,
             'throttle' => 60,
         ],
     ],
 
     /*
     |--------------------------------------------------------------------------
-    | Password Confirmation Timeout
+    | Vigencia de la confirmación de contraseña
     |--------------------------------------------------------------------------
     |
-    | Here you may define the number of seconds before a password confirmation
-    | window expires and users are asked to re-enter their password via the
-    | confirmation screen. By default, the timeout lasts for three hours.
+    | Determina cuántos segundos pasan antes de volver a pedir la contraseña. El
+    | valor predeterminado equivale a tres horas.
     |
     */
 

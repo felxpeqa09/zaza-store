@@ -9,15 +9,7 @@ class PageController extends Controller
 {
     public function about(): View
     {
-        $address = config('zaza.contact.address');
-        $query = rawurlencode($address.', Colombia');
-        $externalMap = 'https://www.google.com/maps/search/?api=1&query='.$query;
-        $embed = config('zaza.map_embed_url') ?: 'https://maps.google.com/maps?q='.$query.'&output=embed';
-        $map = filter_var($embed, FILTER_VALIDATE_URL) && parse_url($embed, PHP_URL_SCHEME) === 'https'
-            && in_array(parse_url($embed, PHP_URL_HOST), ['www.google.com', 'maps.google.com', 'www.openstreetmap.org'], true)
-            ? $embed : null;
-
-        return view('pages.about', compact('address', 'map', 'externalMap'));
+        return view('pages.about', ['address' => config('zaza.contact.address')]);
     }
 
     public function privacy(): View

@@ -12,6 +12,10 @@ class ProductSeeder extends Seeder
 {
     public function run(): void
     {
+        if (app()->isProduction()) {
+            throw new \RuntimeException('El catálogo de ejemplo solo se puede cargar fuera de producción.');
+        }
+
         $products = [
             ['ropa', 'camisas', 'Camisa blanca Emotions', 190000, true, false],
             ['ropa', 'camisas', 'Camisa negra Emotions', 170000, true, false],

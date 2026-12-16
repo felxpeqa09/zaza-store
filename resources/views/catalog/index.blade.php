@@ -1,5 +1,9 @@
 <x-store-layout :title="$category->nombre.' | ZAZA STORE'" :description="'Explora '.$category->nombre.' en ZAZA STORE.'">
-    <section class="container zaza-section">
+    <p class="zaza-shipping-announcement">
+        <i class="bi bi-truck" aria-hidden="true"></i>
+        <span>Envíos a toda Colombia</span>
+    </p>
+    <section class="zaza-section pt-0">
         <div @class(['zaza-catalog-banner', 'zaza-catalog-banner--empty' => ! $bannerImage])>
             @if ($bannerImage)
                 @if ($bannerLink)
@@ -18,67 +22,37 @@
             </div>
         </div>
 
-        @if ($errors->any())
-            <ul class="mt-3" role="alert">
-                @foreach ($errors->all() as $error)
-                    <li>{{ $error }}</li>
-                @endforeach
-            </ul>
-        @endif
-
-        <form method="get" action="{{ route('catalog', $category->slug) }}" class="zaza-catalog-controls">
-            <details @if ($hasFilters) open @endif>
-                <summary class="btn btn-outline-light zaza-button">FILTRAR +</summary>
-                <div class="zaza-filters">
-                    @if ($category->subcategories->isNotEmpty())
-                        <label>Subcategoría
-                            <select name="subcategoria" class="form-select">
-                                <option value="">Todas</option>
-                                @foreach ($category->subcategories as $subcategory)
-                                    <option value="{{ $subcategory->slug }}" @selected(($filters['subcategoria'] ?? null) === $subcategory->slug)>{{ $subcategory->nombre }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endif
-                    <label>Precio desde (COP)
-                        <input type="number" name="precio_min" class="form-control" min="0" value="{{ $filters['precio_min'] ?? '' }}">
-                    </label>
-                    <label>Precio hasta (COP)
-                        <input type="number" name="precio_max" class="form-control" min="0" value="{{ $filters['precio_max'] ?? '' }}">
-                    </label>
-                    @if ($sizes)
-                        <label>Talla
-                            <select name="talla" class="form-select">
-                                <option value="">Todas</option>
-                                @foreach ($sizes as $size)
-                                    <option value="{{ $size }}" @selected(($filters['talla'] ?? null) === (string) $size)>{{ $size }}</option>
-                                @endforeach
-                            </select>
-                        </label>
-                    @endif
-                    <a href="{{ route('catalog', $category->slug) }}">Limpiar filtros</a>
-                </div>
-            </details>
-            <div class="zaza-sort">
-                <label for="catalog-sort">Ordenar por</label>
-                <select name="orden" id="catalog-sort" class="form-select">
-                    @foreach (['recientes' => 'Más recientes', 'menor-precio' => 'Menor precio', 'mayor-precio' => 'Mayor precio', 'nombre' => 'Nombre'] as $value => $label)
-                        <option value="{{ $value }}" @selected(($filters['orden'] ?? 'recientes') === $value)>{{ $label }}</option>
+        <div class="container pt-4">
+            @if ($errors->any())
+                <ul class="mt-3" role="alert">
+                    @foreach ($errors->all() as $error)
+                        <li>{{ $error }}</li>
                     @endforeach
-                </select>
-                <button class="btn btn-light zaza-button">Aplicar</button>
-            </div>
-        </form>
+                </ul>
+            @endif
 
-        @if ($products->isNotEmpty())
-            <div class="zaza-product-grid">
-                @foreach ($products as $item)
-                    <x-product-card :product="$item" />
-                @endforeach
+            <div x-data="catalogResults" data-catalog-results>
+                @if ($products->isNotEmpty())
+                    <div class="zaza-product-grid" data-catalog-grid x-ref="grid">
+                        @foreach ($products as $item)
+                            <x-product-card :product="$item" />
+                        @endforeach
+                    </div>
+                    <div class="d-flex flex-column align-items-center gap-2 mt-4">
+                        <p class="mb-0" role="status" x-ref="count">
+                            {{ $products->count() }} {{ $products->count() === 1 ? 'artículo mostrado' : 'artículos mostrados' }}
+                        </p>
+                        @if ($nextUrl = $products->nextPageUrl())
+                            <a class="btn btn-outline-light zaza-button" href="{{ $nextUrl }}" data-catalog-more
+                                @click.prevent="loadMore($event.currentTarget)" :aria-disabled="busy"
+                                x-text="busy ? 'Cargando…' : 'Mostrar más'">Mostrar más</a>
+                        @endif
+                        <p class="mb-0" role="alert" x-show="error" x-text="error" x-cloak></p>
+                    </div>
+                @else
+                    <p>Aún no hay productos en esta categoría.</p>
+                @endif
             </div>
-            <x-pagination :products="$products" />
-        @else
-            <p>No encontramos productos con estos filtros.</p>
-        @endif
+        </div>
     </section>
 </x-store-layout>

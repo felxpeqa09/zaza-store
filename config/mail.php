@@ -4,13 +4,12 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Mailer
+    | Servicio de correo predeterminado
     |--------------------------------------------------------------------------
     |
-    | This option controls the default mailer that is used to send all email
-    | messages unless another mailer is explicitly specified when sending
-    | the message. All additional mailers can be configured within the
-    | "mailers" array. Examples of each type of mailer are provided.
+    | La aplicación usa este servicio para enviar correo cuando el mensaje no
+    | indica otro. La sección "mailers" contiene los demás servicios y sus
+    | ejemplos.
     |
     */
 
@@ -18,20 +17,15 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Mailer Configurations
+    | Configuración de servicios de correo
     |--------------------------------------------------------------------------
     |
-    | Here you may configure all of the mailers used by your application plus
-    | their respective settings. Several examples have been configured for
-    | you and you are free to add your own as your application requires.
+    | Cada servicio de correo tiene su propia configuración y usa un controlador
+    | de transporte compatible. Puedes agregar servicios según las necesidades de
+    | la aplicación.
     |
-    | Laravel supports a variety of mail "transport" drivers that can be used
-    | when delivering an email. You may specify which one you're using for
-    | your mailers below. You may also add additional mailers if needed.
-    |
-    | Supported: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
-    |            "postmark", "resend", "log", "array",
-    |            "failover", "roundrobin"
+    | Valores compatibles: "smtp", "sendmail", "mailgun", "ses", "ses-v2",
+    | "postmark", "resend", "log", "array", "failover", "roundrobin"
     |
     */
 
@@ -101,12 +95,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Global "From" Address
+    | Remitente predeterminado
     |--------------------------------------------------------------------------
     |
-    | You may wish for all emails sent by your application to be sent from
-    | the same address. Here you may specify a name and address that is
-    | used globally for all emails that are sent by your application.
+    | Aquí puedes definir el nombre y la dirección de correo del remitente que
+    | usa la aplicación por defecto.
     |
     */
 

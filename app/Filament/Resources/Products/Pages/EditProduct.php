@@ -42,7 +42,7 @@ class EditProduct extends EditRecord
 
     protected function afterSave(): void
     {
-        $this->refreshFormData(['gallery', 'colors', 'variants']);
+        $this->refreshFormData(['edit_version', 'gallery', 'colors', 'variants']);
     }
 
     protected function getHeaderActions(): array

@@ -39,6 +39,8 @@ class NewPasswordController extends Controller
             return Password::reset($credentials, function (User $user, string $password): void {
                 $user->password = $password;
                 $user->setRememberToken(Str::random(60));
+                $user->pending_email = null;
+                $user->pending_email_token = null;
                 $user->save();
 
                 DB::afterCommit(fn () => event(new PasswordReset($user)));

@@ -1,13 +1,11 @@
 <x-store-layout :title="$product->nombre.' | ZAZA STORE'" :description="$product->descripcion" :open-graph="$openGraph">
     <section class="zaza-detail">
-        <div class="container zaza-section">
-            <a href="{{ route('catalog', $product->category->slug) }}" class="d-inline-flex align-items-center gap-2 mb-4">
-                <i class="bi bi-arrow-left" aria-hidden="true"></i>{{ $product->category->nombre }}
-            </a>
-
+        <div class="zaza-detail-content zaza-section">
             <div class="zaza-detail-grid" x-data="productSelection(@js($images), @js($colors), @js($variants))">
                 <div>
-                    <img class="zaza-detail-image" src="{{ $images[0] }}" :src="image" alt="{{ $product->nombre }}" width="720" height="900">
+                    <div class="zaza-detail-image-frame">
+                        <img class="zaza-detail-image" src="{{ $images[0] }}" :src="image" alt="{{ $product->nombre }}" width="720" height="720">
+                    </div>
                     @if (count($images) > 1)
                         <ul class="zaza-thumbnails list-unstyled mt-3 mb-0" aria-label="Galería del producto">
                             @foreach ($images as $index => $image)
@@ -20,7 +18,7 @@
                 </div>
                 <div class="zaza-detail-copy" id="seleccion">
                     <x-favorite-button :id="$product->id" :name="$product->nombre" class="zaza-detail-favorite" />
-                    <h1 class="zaza-heading mb-3">{{ $product->nombre }}</h1>
+                    <h1 class="zaza-detail-title mb-2">{{ $product->nombre }}</h1>
                     <p class="zaza-detail-price mb-4">{{ $product->precio_formateado }}</p>
 
                     @if ($colors->isNotEmpty())
@@ -51,7 +49,7 @@
                         <input class="form-control zaza-quantity" id="quantity" type="number" min="1" :max="selected?.stock ?? 1"
                             x-model.number="quantity" @change="limitQuantity()" :disabled="!selected" disabled>
                     </div>
-                    <button type="button" class="btn btn-dark zaza-button px-4 mb-2" disabled
+                    <button type="button" class="btn btn-dark zaza-detail-add mb-2" disabled
                         :disabled="!selected || $store.cart.busy"
                         @click="limitQuantity(); $store.cart.add(selected.id, quantity, $event.currentTarget)">AÑADIR AL CARRITO</button>
                     <p class="small mt-2 mb-4" x-show="$store.cart.error && !$store.cart.isOpen" x-cloak role="alert" x-text="$store.cart.error"></p>

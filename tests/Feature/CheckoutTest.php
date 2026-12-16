@@ -7,8 +7,10 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\User;
 use App\Services\CheckoutService;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use RuntimeException;
 use Symfony\Component\Process\Process;
 use Tests\PostgresTestCase;
 
@@ -29,8 +31,15 @@ class CheckoutTest extends PostgresTestCase
     public function test_checkout_uses_cop_snapshots_and_recovers_a_lost_preference_without_reserving_twice(): void
     {
         $this->freezeSecond();
-        Http::fake(['https://api.mercadopago.com/checkout/preferences' => Http::sequence()
-            ->pushStatus(503)->push($this->preference())]);
+        Http::fake([
+            'https://api.mercadopago.com/checkout/preferences' => Http::response([], 503),
+            'https://api.mercadopago.com/checkout/preferences/search*' => Http::sequence()
+                ->push(['total' => 0, 'elements' => []])
+                ->push(['total' => 1, 'elements' => [['id' => 'PREF-TEST']]]),
+            'https://api.mercadopago.com/checkout/preferences/PREF-TEST' => fn () => Http::response(
+                $this->preference() + ['external_reference' => Order::sole()->referencia],
+            ),
+        ]);
         [$user, $variant] = $this->cart();
         $shipping = $this->shipping();
         $this->actingAs($user)->get('/checkout')->assertOk()->assertSee('Pagar con Mercado Pago')->assertSee('$190.000 COP');
@@ -40,6 +49,7 @@ class CheckoutTest extends PostgresTestCase
         $this->assertNull($order->provider_preference_id);
         $this->assertSame(0, $variant->fresh()->stock);
 
+        $this->post('/checkout', $shipping)->assertRedirect('/checkout');
         $this->post('/checkout', $shipping)->assertStatus(303)->assertRedirect($this->preference()['sandbox_init_point']);
         $this->post('/checkout', $shipping)->assertStatus(303)->assertRedirect($this->preference()['sandbox_init_point']);
         $this->post('/checkout', [...$shipping, 'checkout_token' => (string) Str::uuid()])->assertStatus(303);
@@ -48,8 +58,9 @@ class CheckoutTest extends PostgresTestCase
         $this->assertSame('PREF-TEST', $order->fresh()->provider_preference_id);
         $this->assertSame(190000, $order->total);
         $this->assertSame(0, $variant->fresh()->stock);
-        Http::assertSentCount(2);
-        Http::assertSent(fn ($request) => $request['items'][0]['unit_price'] === 190000
+        Http::assertSentCount(4);
+        $this->assertCount(1, Http::recorded(fn ($request) => $request->method() === 'POST'));
+        Http::assertSent(fn ($request) => $request->method() === 'POST' && $request['items'][0]['unit_price'] === 190000
             && $request['items'][0]['currency_id'] === 'COP'
             && $request['external_reference'] === $order->referencia
             && str_starts_with($request['notification_url'], 'https://zaza.example.test/webhooks/mercadopago')
@@ -148,6 +159,8 @@ class CheckoutTest extends PostgresTestCase
         $this->notification($order)->assertOk();
         $this->assertSame('EXPIRADO', $order->fresh()->estado);
         $this->assertSame('reserva_liberada', Payment::sole()->raw_payload['conciliacion']);
+        $this->artisan('orders:review-payments')
+            ->expectsOutput("{$order->referencia} 100 reserva_liberada")->assertSuccessful();
         $this->assertDatabaseCount('jobs', 0);
         $this->assertSame(1, $variant->fresh()->stock);
     }
@@ -171,6 +184,206 @@ class CheckoutTest extends PostgresTestCase
         $this->assertDatabaseCount('jobs', 1);
     }
 
+    public function test_active_payment_keeps_stock_reserved_after_checkout_expires(): void
+    {
+        [$user, $variant] = $this->cart();
+        $order = $this->order($user);
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/search*' => Http::response(['results' => [['id' => 100]], 'paging' => ['total' => 1]]),
+            'https://api.mercadolibre.com/users/me' => Http::response(['id' => 72]),
+            'https://api.mercadopago.com/v1/payments/100' => Http::sequence()
+                ->push($this->payment($order, 'pending'))->push($this->payment($order)),
+        ]);
+
+        $this->travel(31)->minutes();
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        $this->assertSame('PENDIENTE', $order->fresh()->estado);
+        $this->assertSame(0, $variant->fresh()->stock);
+
+        $this->notification($order)->assertOk();
+        $this->assertSame('PAGADO', $order->fresh()->estado);
+    }
+
+    public function test_expiration_releases_stock_when_the_extra_payment_window_ends(): void
+    {
+        [$user, $variant] = $this->cart();
+        $order = $this->order($user);
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/search*' => Http::response(['results' => [['id' => 100]], 'paging' => ['total' => 1]]),
+            'https://api.mercadolibre.com/users/me' => Http::response(['id' => 72]),
+            'https://api.mercadopago.com/v1/payments/100' => Http::response($this->payment($order, 'pending')),
+        ]);
+
+        $this->travelTo($order->stock_reserved_until->copy()->addDay()->subSecond());
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        $this->assertSame(0, $variant->fresh()->stock);
+
+        $this->travel(5)->minutes();
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        $this->assertSame('EXPIRADO', $order->fresh()->estado);
+        $this->assertSame(1, $variant->fresh()->stock);
+    }
+
+    public function test_preference_migration_routes_old_unconfirmed_checkouts_to_recovery(): void
+    {
+        [$user] = $this->cart();
+        $order = $this->order($user);
+        $this->assertNotNull($order->checkout_token);
+        $migration = require database_path('migrations/2026_11_24_141720_add_preference_requested_at_to_orders_table.php');
+
+        $migration->down();
+        $migration->up();
+
+        $this->assertNotNull($order->fresh()->preference_requested_at);
+    }
+
+    public function test_checkout_surfaces_refunds_and_rejects_a_payment_from_another_mode(): void
+    {
+        [$user] = $this->cart();
+        $order = $this->order($user);
+        Http::fake([
+            'https://api.mercadolibre.com/users/me' => Http::response(['id' => 72]),
+            'https://api.mercadopago.com/v1/payments/100' => Http::sequence()
+                ->push($this->payment($order, extra: ['live_mode' => true]))
+                ->push($this->payment($order))
+                ->push($this->payment($order, 'refunded', extra: ['date_last_updated' => now()->addMinute()->toIso8601String()])),
+        ]);
+
+        $this->notification($order)->assertStatus(503);
+        $this->assertDatabaseCount('payments', 0);
+        $this->notification($order)->assertOk();
+        $this->notification($order)->assertOk();
+
+        $this->assertSame('refunded', Payment::sole()->estado);
+        $this->assertSame('PAGADO', $order->fresh()->estado);
+        $this->actingAs($user)->get(route('orders.result', $order))
+            ->assertOk()->assertSee('Pago reembolsado')->assertDontSee('Pago confirmado');
+    }
+
+    public function test_definitively_rejected_preference_closes_order_and_restores_cart(): void
+    {
+        [$user, $variant] = $this->cart();
+        Http::fake([
+            'https://api.mercadopago.com/checkout/preferences' => Http::sequence()
+                ->pushStatus(400)->push($this->preference()),
+        ]);
+
+        $this->actingAs($user)->post('/checkout', $this->shipping())->assertSessionHasErrors('pago');
+        $this->assertSame('CANCELADO', Order::sole()->estado);
+        $this->assertSame(1, $variant->fresh()->stock);
+        $this->assertSame(1, $user->cart->items()->sole()->cantidad);
+
+        $this->post('/checkout', $this->shipping())->assertRedirect($this->preference()['sandbox_init_point']);
+        $this->assertDatabaseCount('orders', 2);
+        Http::assertSentCount(2);
+    }
+
+    public function test_discrepant_payment_is_reviewable_and_keeps_expired_stock_reserved(): void
+    {
+        [$user, $variant] = $this->cart();
+        $order = $this->order($user);
+        $this->travel(31)->minutes();
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/search*' => Http::response(['results' => [['id' => 100]], 'paging' => ['total' => 1]]),
+            'https://api.mercadolibre.com/users/me' => Http::response(['id' => 72]),
+            'https://api.mercadopago.com/v1/payments/100' => Http::response($this->payment($order, extra: ['transaction_amount' => 1900])),
+        ]);
+
+        $this->artisan('orders:release-expired')->assertFailed();
+        $this->assertSame('PENDIENTE', $order->fresh()->estado);
+        $this->assertSame(0, $variant->fresh()->stock);
+        $this->artisan('orders:review-payments')
+            ->expectsOutput("{$order->referencia} 100 datos_discrepantes")->assertSuccessful();
+    }
+
+    public function test_approval_does_not_overwrite_refund_with_same_provider_timestamp(): void
+    {
+        [$user] = $this->cart();
+        $order = $this->order($user);
+        $this->freezeSecond();
+        Http::fake([
+            'https://api.mercadolibre.com/users/me' => Http::response(['id' => 72]),
+            'https://api.mercadopago.com/v1/payments/100' => Http::sequence()
+                ->push($this->payment($order))
+                ->push($this->payment($order, 'refunded'))
+                ->push($this->payment($order)),
+        ]);
+
+        $this->notification($order)->assertOk();
+        $this->notification($order)->assertOk();
+        $this->notification($order)->assertOk();
+
+        $this->assertSame('refunded', Payment::sole()->estado);
+        $this->assertDatabaseHas('payment_reconciliation_incidents', [
+            'provider_payment_id' => '100', 'reason' => 'estados_simultaneos', 'resolved_at' => null,
+        ]);
+    }
+
+    public function test_checkout_without_credentials_keeps_the_cart_and_does_not_create_an_order(): void
+    {
+        [$user, $variant] = $this->cart();
+        config(['mercadopago.access_token' => null, 'mercadopago.webhook_secret' => null]);
+
+        $this->actingAs($user)->get('/checkout')->assertOk()
+            ->assertSee('El pago en línea no está disponible')->assertDontSee('Pagar con Mercado Pago');
+        $this->post('/checkout', $this->shipping())->assertRedirect('/checkout')->assertSessionHasErrors('pago');
+        $this->assertDatabaseCount('orders', 0);
+        $this->assertDatabaseCount('cart_items', 1);
+        $this->assertSame(1, $variant->fresh()->stock);
+        Http::assertNothingSent();
+    }
+
+    public function test_expired_order_without_a_payment_attempt_releases_without_credentials(): void
+    {
+        [$user, $variant] = $this->cart();
+        $order = $this->order($user, preferenceRequested: false);
+        config(['mercadopago.access_token' => null, 'mercadopago.webhook_secret' => null]);
+        $this->travel(31)->minutes();
+
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        $this->assertSame('EXPIRADO', $order->fresh()->estado);
+        $this->assertSame(1, $variant->fresh()->stock);
+        Http::assertNothingSent();
+    }
+
+    public function test_expired_order_in_reconciliation_does_not_block_a_new_cart(): void
+    {
+        [$user, $variant] = $this->cart();
+        $first = $this->order($user);
+        $this->travel(31)->minutes();
+        $variant->increment('stock');
+        $user->cart->items()->create(['product_variant_id' => $variant->id, 'cantidad' => 1]);
+        Http::fake([
+            'https://api.mercadopago.com/checkout/preferences' => Http::response($this->preference()),
+        ]);
+
+        $this->actingAs($user)->get('/checkout')->assertOk()
+            ->assertSee($first->referencia)->assertSee('Pagar con Mercado Pago');
+        $this->post('/checkout', $this->shipping())->assertStatus(303)
+            ->assertRedirect($this->preference()['sandbox_init_point']);
+        $this->assertDatabaseCount('orders', 2);
+        $this->assertSame('PENDIENTE', $first->fresh()->estado);
+        $this->assertNotNull($first->fresh()->checkout_closed_at);
+
+        $migration = require database_path('migrations/2026_11_24_143503_distinguish_closed_checkouts_from_active_orders.php');
+        try {
+            DB::transaction(fn () => $migration->down());
+            $this->fail('La reversión debe detenerse con dos pedidos pendientes del mismo usuario.');
+        } catch (RuntimeException $exception) {
+            $this->assertStringContainsString('Resuelve los usuarios con varios pedidos pendientes', $exception->getMessage());
+        }
+
+        $this->actingAs($user)->post('/checkout', $this->shipping())->assertStatus(303);
+        $this->assertDatabaseCount('orders', 2);
+
+        Http::fake([
+            'https://api.mercadopago.com/v1/payments/search*' => Http::response(['results' => [], 'paging' => ['total' => 0]]),
+        ]);
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        $this->assertSame('EXPIRADO', $first->fresh()->estado);
+        $this->assertSame(1, $variant->fresh()->stock);
+    }
+
     public function test_provider_unavailability_keeps_stock_reserved_until_reconciliation_can_run(): void
     {
         [$user, $variant] = $this->cart();
@@ -184,6 +397,9 @@ class CheckoutTest extends PostgresTestCase
         $this->artisan('orders:release-expired')->assertFailed();
         $this->assertSame('PENDIENTE', $order->fresh()->estado);
         $this->assertSame(0, $variant->fresh()->stock);
+        $this->artisan('orders:release-expired')->assertSuccessful();
+        Http::assertSentCount(1);
+        $this->travel(5)->minutes();
         $this->artisan('orders:release-expired')->assertSuccessful();
         $this->assertSame('EXPIRADO', $order->fresh()->estado);
         $this->assertSame(1, $variant->fresh()->stock);
@@ -226,11 +442,16 @@ class CheckoutTest extends PostgresTestCase
         $this->assertSame(0, $variant->fresh()->stock);
     }
 
-    private function order(User $user): Order
+    private function order(User $user, bool $preferenceRequested = true): Order
     {
         $shipping = $this->shipping();
 
-        return app(CheckoutService::class)->start($user, $shipping['checkout_token'], $shipping);
+        $order = app(CheckoutService::class)->start($user, $shipping['checkout_token'], $shipping);
+        if ($preferenceRequested) {
+            Order::query()->whereKey($order->id)->update(['preference_requested_at' => now()]);
+        }
+
+        return $order->refresh();
     }
 
     private function cart(): array
@@ -262,7 +483,7 @@ class CheckoutTest extends PostgresTestCase
     {
         return $extra + [
             'id' => (int) $id, 'external_reference' => $order->referencia, 'status' => $status,
-            'transaction_amount' => 190000, 'currency_id' => 'COP', 'collector_id' => 72,
+            'live_mode' => false, 'transaction_amount' => 190000, 'currency_id' => 'COP', 'collector_id' => 72,
             'date_last_updated' => now()->toIso8601String(), 'date_approved' => $status === 'approved' ? now()->toIso8601String() : null,
             'payment_method_id' => 'visa', 'payment_type_id' => 'credit_card',
             'card' => ['last_four_digits' => '1234'],

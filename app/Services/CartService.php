@@ -50,6 +50,13 @@ class CartService
         $session->forget(self::SESSION_KEY.'.items.'.$id);
     }
 
+    /** Se ejecuta con la fila del usuario bloqueada. */
+    public function restoreReleasedItems(User $user, array $items): void
+    {
+        $cart = Cart::firstOrCreate(['user_id' => $user->getKey()]);
+        $this->mergeItems($cart, $items);
+    }
+
     public function mergeGuest(User $user, Session $session): void
     {
         $guest = $session->get(self::SESSION_KEY);
@@ -67,6 +74,7 @@ class CartService
             DB::table('cart_merges')->insert([
                 'cart_id' => $cart->id,
                 'batch' => $guest['batch'],
+                'expires_at' => now()->addMinutes(max(1440, config('session.lifetime') * 2)),
                 'notices' => json_encode($notices, JSON_THROW_ON_ERROR),
             ]);
 

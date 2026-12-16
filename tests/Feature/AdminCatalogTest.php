@@ -58,6 +58,22 @@ class AdminCatalogTest extends PostgresTestCase
         Storage::disk('public')->assertExists($image);
     }
 
+    public function test_old_product_form_cannot_overwrite_a_newer_edit(): void
+    {
+        $this->admin();
+        Storage::fake('public');
+        $category = Category::create(['nombre' => 'ROPA', 'slug' => 'ropa']);
+        Livewire::test(CreateProduct::class)->fillForm($this->productData($category))->call('create')->assertHasNoFormErrors();
+        $product = Product::sole();
+        $older = Livewire::test(EditProduct::class, ['record' => $product->id]);
+        $newer = Livewire::test(EditProduct::class, ['record' => $product->id]);
+
+        $newer->fillForm(['precio' => 250000])->call('save')->assertHasNoFormErrors();
+        $older->fillForm(['precio' => 170000])->call('save')->assertHasFormErrors(['nombre']);
+
+        $this->assertSame(250000, $product->fresh()->precio);
+    }
+
     public function test_product_form_rejects_duplicate_sizes_and_rolls_back_media_and_stock_changes(): void
     {
         $this->admin();

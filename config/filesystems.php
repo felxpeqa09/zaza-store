@@ -4,12 +4,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Filesystem Disk
+    | Disco de almacenamiento predeterminado
     |--------------------------------------------------------------------------
     |
-    | Here you may specify the default filesystem disk that should be used
-    | by the framework. The "local" disk, as well as a variety of cloud
-    | based disks are available to your application for file storage.
+    | Laravel usa este disco para guardar archivos cuando no se especifica otro.
+    | La aplicación puede usar discos locales o almacenamiento en la nube.
     |
     */
 
@@ -17,14 +16,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Filesystem Disks
+    | Discos de almacenamiento
     |--------------------------------------------------------------------------
     |
-    | Below you may configure as many filesystem disks as necessary, and you
-    | may even configure multiple disks for the same driver. Examples for
-    | most supported storage drivers are configured here for reference.
+    | Puedes configurar varios discos, incluso con el mismo controlador. Los
+    | ejemplos muestran configuraciones de los controladores compatibles.
     |
-    | Supported drivers: "local", "ftp", "sftp", "s3"
+    | Controladores compatibles: "local", "ftp", "sftp", "s3"
     |
     */
 
@@ -78,12 +76,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Symbolic Links
+    | Enlaces simbólicos
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the symbolic links that will be created when the
-    | `storage:link` Artisan command is executed. The array keys should be
-    | the locations of the links and the values should be their targets.
+    | Define los enlaces que crea el comando storage:link. Las claves son las
+    | rutas de los enlaces y los valores son sus destinos.
     |
     */
 

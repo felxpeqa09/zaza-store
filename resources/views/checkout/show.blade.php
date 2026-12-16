@@ -8,6 +8,19 @@
                 @endforeach
             </ul>
         @endif
+        @if (! $gatewayAvailable)
+            <p class="zaza-shop-notice" role="status">El pago en línea no está disponible en este momento. Puedes conservar los artículos en tu carrito.</p>
+        @endif
+        @if ($reconciling->isNotEmpty())
+            <div class="zaza-shop-notice" role="status">
+                <p>Hay pedidos con reserva vencida en revisión. Si ya enviaste un pago, consulta su resultado antes de volver a comprar esos artículos.</p>
+                <ul class="mb-0">
+                    @foreach ($reconciling as $order)
+                        <li><a href="{{ route('orders.result', $order) }}">{{ $order->referencia }}</a></li>
+                    @endforeach
+                </ul>
+            </div>
+        @endif
         @if ($pending || $summary['items'])
             <div class="zaza-account-settings">
                 <section class="zaza-account-panel">
@@ -49,12 +62,10 @@
                             @endforeach
                         @endif
                     </ul>
-                    <p class="d-flex justify-content-between gap-3 fw-bold"><span>Total (IVA incluido)</span><span>{{ $total }}</span></p>
+                    <p class="zaza-checkout-total fw-bold"><span>Total (IVA incluido)</span><span>{{ $total }}</span></p>
                     @if ($canPay)
                         <button form="checkout-form" type="submit" class="btn btn-light zaza-button w-100">Pagar con Mercado Pago</button>
-                    @elseif ($pending)
-                        <p class="mb-0">El plazo de la reserva terminó. Consulta el resultado de tu pedido.</p>
-                    @else
+                    @elseif ($gatewayAvailable)
                         <p class="mb-0">Revisa tu carrito para continuar.</p>
                     @endif
                 </section>

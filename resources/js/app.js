@@ -1,7 +1,6 @@
 import Alpine from 'alpinejs';
 import { shoppingCart, wishlist } from './shopping';
-import { liveSearch, productSelection } from './catalog';
-import 'bootstrap/js/dist/collapse';
+import { catalogResults, liveSearch, productSelection } from './catalog';
 import 'bootstrap-icons/font/bootstrap-icons.css';
 import '@fontsource/anton/latin-400.css';
 import '@fontsource/quicksand/latin-500.css';
@@ -10,6 +9,7 @@ import '../scss/store.scss';
 
 window.Alpine = Alpine;
 Alpine.data("liveSearch", liveSearch);
+Alpine.data("catalogResults", catalogResults);
 Alpine.data("productSelection", productSelection);
 const cartDrawer = document.querySelector("#cart-drawer");
 if (cartDrawer) Alpine.store("cart", shoppingCart(cartDrawer));
@@ -22,7 +22,7 @@ Alpine.store('cookieConsent', {
             const saved = localStorage.getItem('zaza-cookie-consent');
             this.choice = ['essential', 'external'].includes(saved) ? saved : null;
         } catch {
-            // Consent remains session-only when storage is unavailable.
+            // El consentimiento se conserva solo durante la sesión si el almacenamiento no está disponible.
         }
         this.visible = this.choice === null;
     },
@@ -32,7 +32,7 @@ Alpine.store('cookieConsent', {
         try {
             localStorage.setItem('zaza-cookie-consent', choice);
         } catch {
-            // The notice can still close when browser storage is blocked.
+            // El aviso se puede cerrar aunque el navegador bloquee el almacenamiento.
         }
     },
 });

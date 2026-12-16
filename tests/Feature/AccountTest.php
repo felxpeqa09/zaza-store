@@ -3,19 +3,21 @@
 namespace Tests\Feature;
 
 use App\Models\User;
-use App\Notifications\QueuedEmailVerification;
+use App\Notifications\AccountEmailChange;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Password;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\URL;
 use Tests\PostgresTestCase;
 
 class AccountTest extends PostgresTestCase
 {
     public function test_account_shows_only_own_information_and_admin_navigation_is_scoped_to_role(): void
     {
-        $user = User::factory()->create(['nombre_completo' => 'Cliente de prueba']);
+        $user = User::factory()->create(['nombre1' => 'Cliente', 'apellido1' => 'de prueba']);
         $admin = User::factory()->create();
         $admin->is_admin = true;
         $admin->save();
@@ -35,21 +37,42 @@ class AccountTest extends PostgresTestCase
         Notification::fake();
         $user = User::factory()->create();
         $password = $user->password;
+        $previousEmail = $user->email;
+
+        $this->actingAs($user)->patch('/cuenta/configuracion', [
+            ...$this->profile($user), 'email' => 'nuevo@example.test',
+        ])->assertSessionHasErrors('email_change_password');
+        $this->assertNull($user->fresh()->pending_email);
 
         $this->actingAs($user)->patch('/cuenta/configuracion', [
             ...$this->profile($user),
-            'email' => 'NUEVO@example.test', 'direccion' => 'Calle de ejemplo',
+            'nombre1' => 'Ana', 'nombre2' => null, 'apellido1' => 'De la Cruz', 'apellido2' => null,
+            'email' => 'NUEVO@example.test', 'email_change_password' => 'password', 'direccion' => 'Calle de ejemplo',
             'acepta_marketing' => true, 'is_admin' => true, 'password' => 'extra-no-permitido',
         ])->assertRedirect(route('account.edit'));
 
         $user->refresh();
         $this->assertFalse($user->is_admin);
         $this->assertSame($password, $user->password);
-        $this->assertSame('nuevo@example.test', $user->email);
+        $this->assertSame($previousEmail, $user->email);
+        $this->assertSame('nuevo@example.test', $user->pending_email);
         $this->assertSame('Calle de ejemplo', $user->direccion);
+        $this->assertSame('Ana De la Cruz', $user->fullName());
         $this->assertTrue($user->acepta_marketing);
-        $this->assertNull($user->email_verified_at);
-        Notification::assertSentTo($user, QueuedEmailVerification::class);
+        $this->assertNotNull($user->email_verified_at);
+        Notification::assertSentOnDemand(AccountEmailChange::class,
+            fn ($notification, $channels, $recipient) => $recipient->routeNotificationFor('mail') === $previousEmail);
+        Notification::assertSentOnDemand(AccountEmailChange::class,
+            fn ($notification, $channels, $recipient) => $recipient->routeNotificationFor('mail') === 'nuevo@example.test');
+
+        $link = URL::temporarySignedRoute('account.email.confirm', now()->addHour(), ['token' => $user->pending_email_token]);
+        $this->actingAs(User::factory()->create())->get($link)->assertForbidden();
+        $this->actingAs($user)->get($link)->assertRedirect(route('account.edit'));
+        $user->refresh();
+        $this->assertSame('nuevo@example.test', $user->email);
+        $this->assertNotNull($user->email_verified_at);
+        $this->assertNull($user->pending_email);
+        $this->get($link)->assertForbidden();
 
         $taken = User::factory()->create();
         $this->patch('/cuenta/configuracion', [...$this->profile($user), 'email' => $taken->email])
@@ -94,8 +117,10 @@ class AccountTest extends PostgresTestCase
         $this->put('/password', $payload)->assertSessionHasErrorsIn('updatePassword', 'current_password');
         $this->assertTrue(Hash::check('password', $user->fresh()->password));
 
+        $token = Password::broker()->createToken($user);
         $this->put('/password', [...$payload, 'current_password' => 'password'])
             ->assertRedirect(route('account.edit').'#contrasena');
+        $this->assertFalse(Password::broker()->tokenExists($user, $token));
         $this->assertTrue(Hash::check('nueva-clave-2026', $user->fresh()->password));
         $this->get('/cuenta')->assertOk()->assertDontSee('nueva-clave-2026');
     }
@@ -131,7 +156,10 @@ class AccountTest extends PostgresTestCase
 
     private function profile(User $user): array
     {
-        return ['nombre_completo' => $user->nombre_completo, 'email' => $user->email, 'telefono' => '3000000000'];
+        return [
+            'nombre1' => $user->nombre1, 'apellido1' => $user->apellido1,
+            'email' => $user->email, 'telefono' => '3000000000',
+        ];
     }
 
     private function image(): UploadedFile

@@ -4,12 +4,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Default Queue Connection Name
+    | Conexión de cola predeterminada
     |--------------------------------------------------------------------------
     |
-    | Laravel's queue supports a variety of backends via a single, unified
-    | API, giving you convenient access to each backend using identical
-    | syntax for each. The default queue connection is defined below.
+    | Laravel ofrece una API común para distintos sistemas de colas. Aquí se
+    | indica la conexión que se usa por defecto.
     |
     */
 
@@ -17,15 +16,14 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Queue Connections
+    | Conexiones de colas
     |--------------------------------------------------------------------------
     |
-    | Here you may configure the connection options for every queue backend
-    | used by your application. An example configuration is provided for
-    | each backend supported by Laravel. You're also free to add more.
+    | Define las conexiones de los sistemas de colas. Puedes usar los ejemplos
+    | incluidos o agregar otras conexiones.
     |
-    | Drivers: "sync", "database", "beanstalkd", "sqs", "redis",
-    |          "deferred", "background", "failover", "null"
+    | Controladores: "sync", "database", "beanstalkd", "sqs", "redis",
+    | "deferred", "background", "failover", "null"
     |
     */
 
@@ -93,12 +91,11 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Job Batching
+    | Lotes de trabajos
     |--------------------------------------------------------------------------
     |
-    | The following options configure the database and table that store job
-    | batching information. These options can be updated to any database
-    | connection and table which has been defined by your application.
+    | Define la conexión y la tabla donde se guarda la información de los lotes.
+    | Puedes usar cualquier conexión configurada y una tabla que exista en ella.
     |
     */
 
@@ -109,14 +106,13 @@ return [
 
     /*
     |--------------------------------------------------------------------------
-    | Failed Queue Jobs
+    | Trabajos de cola fallidos
     |--------------------------------------------------------------------------
     |
-    | These options configure the behavior of failed queue job logging so you
-    | can control how and where failed jobs are stored. Laravel ships with
-    | support for storing failed jobs in a simple file or in a database.
+    | Define cómo se registran los trabajos fallidos. Laravel admite guardarlos
+    | en un archivo o en una base de datos.
     |
-    | Supported drivers: "database-uuids", "dynamodb", "file", "null"
+    | Controladores compatibles: "database-uuids", "dynamodb", "file", "null"
     |
     */
 

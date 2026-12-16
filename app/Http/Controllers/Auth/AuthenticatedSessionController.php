@@ -13,7 +13,7 @@ use Illuminate\View\View;
 class AuthenticatedSessionController extends Controller
 {
     /**
-     * Display the login view.
+     * Muestra la pantalla de inicio de sesión.
      */
     public function create(): View
     {
@@ -24,7 +24,7 @@ class AuthenticatedSessionController extends Controller
     }
 
     /**
-     * Handle an incoming authentication request.
+     * Procesa una solicitud de inicio de sesión.
      */
     public function store(LoginRequest $request, RecaptchaVerifier $recaptcha): RedirectResponse
     {
@@ -36,7 +36,7 @@ class AuthenticatedSessionController extends Controller
     }
 
     /**
-     * Destroy an authenticated session.
+     * Cierra la sesión autenticada.
      */
     public function destroy(Request $request): RedirectResponse
     {

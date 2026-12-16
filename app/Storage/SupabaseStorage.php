@@ -14,7 +14,7 @@ final class SupabaseStorage
         $disk = $filesystems->createS3Driver($config);
         $disk->getClient()->getHandlerList()->appendInit(Middleware::mapCommand(
             static function (CommandInterface $command): CommandInterface {
-                // Public reads are controlled by the Supabase bucket, which has no per-object ACL.
+                // El bucket de Supabase controla la lectura pública y no admite listas de acceso por objeto.
                 unset($command['ACL']);
 
                 return $command;

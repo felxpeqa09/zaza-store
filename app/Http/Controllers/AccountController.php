@@ -6,6 +6,7 @@ use App\Http\Requests\Account\UpdateProfileRequest;
 use App\Models\Order;
 use App\Services\UpdateAccountProfile;
 use App\Support\Cop;
+use App\View\OrderDisplay;
 use App\View\ProductDisplay;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -18,10 +19,10 @@ class AccountController extends Controller
     public function show(Request $request): View
     {
         $profile = $request->user();
-        $orders = $profile->orders()->latest('id')->paginate(5)->through(fn (Order $order) => [
+        $orders = $profile->orders()->with('approvedPayment')->latest('id')->paginate(5)->through(fn (Order $order) => [
             'reference' => $order->referencia,
             'url' => route('orders.show', $order),
-            'status' => str($order->estado)->replace('_', ' ')->lower()->ucfirst()->toString(),
+            'status' => OrderDisplay::financialIssue($order) ?? OrderDisplay::status($order),
             'total' => Cop::format($order->total),
             'date' => $order->created_at->format('d/m/Y'),
         ]);
@@ -42,6 +43,13 @@ class AccountController extends Controller
         $profiles->update($request->user(), $request->validated(), $request->file('avatar'), $request->boolean('quitar_avatar'));
 
         return to_route('account.edit')->with('profile_status', 'Tus datos se guardaron.');
+    }
+
+    public function confirmEmail(Request $request, UpdateAccountProfile $profiles, string $token): RedirectResponse
+    {
+        $profiles->confirmEmail($request->user(), $token);
+
+        return to_route('account.edit')->with('profile_status', 'Tu nuevo correo quedó confirmado.');
     }
 
     public function avatar(Request $request): StreamedResponse

@@ -23,7 +23,7 @@ class FoundationTest extends TestCase
 {
     public function test_authentication_pages_render(): void
     {
-        $this->get('/registro')->assertOk()->assertSee('Nombre y apellidos');
+        $this->get('/registro')->assertOk()->assertSee('Correo electrónico')->assertSee('Confirmar contraseña');
         $this->get('/iniciar-sesion')->assertOk()->assertSee('Iniciar sesión');
     }
 
@@ -49,7 +49,7 @@ class FoundationTest extends TestCase
     {
         $this->get('/admin')->assertRedirect(route('filament.admin.auth.login'));
 
-        $user = new User(['nombre_completo' => 'Cliente', 'is_admin' => true]);
+        $user = new User(['nombre1' => 'Cliente', 'is_admin' => true]);
         $this->assertFalse($user->is_admin);
         $this->actingAs($user, 'admin')->get('/admin')->assertForbidden();
 
@@ -63,7 +63,7 @@ class FoundationTest extends TestCase
 
     public function test_admin_session_is_separate_and_requires_an_authenticator(): void
     {
-        $admin = new User(['nombre_completo' => 'Administrador', 'password' => 'clave-de-prueba']);
+        $admin = new User(['nombre1' => 'Administrador', 'password' => 'clave-de-prueba']);
         $admin->is_admin = true;
         $this->assertTrue(Hash::check('clave-de-prueba', $admin->password));
         $admin->app_authentication_secret = AppAuthentication::make()->generateSecret();
@@ -81,6 +81,18 @@ class FoundationTest extends TestCase
         $this->get('/admin')->assertOk();
     }
 
+    public function test_admin_logout_redirects_to_the_storefront_and_ends_the_admin_session(): void
+    {
+        $admin = User::factory()->make(['remember_token' => null]);
+        $admin->is_admin = true;
+
+        $this->actingAs($admin, 'admin')->post(route('filament.admin.auth.logout'))
+            ->assertRedirectToRoute('home');
+
+        $this->assertGuest('admin');
+        $this->get('/admin')->assertRedirectToRoute('filament.admin.auth.login');
+    }
+
     public function test_enrolled_admin_must_complete_the_authenticator_challenge_at_login(): void
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
@@ -88,6 +100,7 @@ class FoundationTest extends TestCase
             '--path' => [
                 'database/migrations/0001_01_01_000000_create_users_table.php',
                 'database/migrations/2026_11_23_163024_add_app_authentication_to_users_table.php',
+                'database/migrations/2026_11_24_134316_replace_full_name_with_name_parts_on_users_table.php',
             ],
             '--no-interaction' => true,
         ])->assertSuccessful();
@@ -112,11 +125,15 @@ class FoundationTest extends TestCase
         $this->assertGuest('web');
     }
 
-    public function test_recovery_is_generic_throttled_and_uses_a_single_use_token_valid_for_sixty_minutes(): void
+    public function test_recovery_is_generic_throttled_and_uses_a_single_use_token_valid_for_twelve_hours(): void
     {
         config(['database.default' => 'sqlite', 'database.connections.sqlite.database' => ':memory:']);
         $this->artisan('migrate', [
-            '--path' => ['database/migrations/0001_01_01_000000_create_users_table.php'],
+            '--path' => [
+                'database/migrations/0001_01_01_000000_create_users_table.php',
+                'database/migrations/2026_11_24_134316_replace_full_name_with_name_parts_on_users_table.php',
+                'database/migrations/2026_11_24_141719_add_pending_email_to_users_table.php',
+            ],
             '--no-interaction' => true,
         ])->assertSuccessful();
 
@@ -138,7 +155,7 @@ class FoundationTest extends TestCase
         $this->post('/olvide-mi-contrasena', ['email' => 'ausente@example.test'])->assertTooManyRequests();
 
         $this->get('/restablecer-contrasena/'.$notification->token.'?email='.$user->email)->assertOk();
-        $this->travel(3599)->seconds();
+        $this->travel(12 * 60 * 60 - 1)->seconds();
         $payload = [
             'token' => $notification->token, 'email' => $user->email,
             'password' => 'clave-recuperada', 'password_confirmation' => 'clave-recuperada',
@@ -148,8 +165,8 @@ class FoundationTest extends TestCase
         $this->post('/restablecer-contrasena', $payload)->assertSessionHasErrors('email');
 
         $token = Password::broker()->createToken($user);
-        $this->travel(3601)->seconds();
-        $this->post('/restablecer-contrasena', [...$payload, 'token' => $token])->assertSessionHasErrors('email');
+        $this->travel(12 * 60 * 60 + 1)->seconds();
+        $this->post('/restablecer-contrasena', [...$payload, 'token' => $token, 'password' => 'otra-clave', 'password_confirmation' => 'otra-clave'])->assertSessionHasErrors('email');
         $this->assertTrue(Hash::check('clave-recuperada', $user->fresh()->password));
     }
 

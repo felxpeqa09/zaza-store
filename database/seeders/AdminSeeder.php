@@ -34,7 +34,7 @@ class AdminSeeder extends Seeder
         Validator::make($data, ['name' => 'required|string|max:255', 'password' => 'required|string|min:8'])->validate();
 
         $admin = new User([
-            'nombre_completo' => $data['name'],
+            'nombre1' => $data['name'],
             'email' => $email,
             'password' => $data['password'],
         ]);

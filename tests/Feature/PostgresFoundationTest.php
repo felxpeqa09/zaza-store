@@ -26,18 +26,47 @@ class PostgresFoundationTest extends PostgresTestCase
         $this->assertFalse(DB::table('pg_policies')->where('schemaname', 'public')->exists());
     }
 
-    public function test_public_registration_cannot_assign_admin_role(): void
+    public function test_name_migration_preserves_existing_full_names(): void
     {
+        $migration = require database_path('migrations/2026_11_24_134316_replace_full_name_with_name_parts_on_users_table.php');
+        $migration->down();
+
+        try {
+            $id = DB::table('users')->insertGetId([
+                'nombre_completo' => 'Ana María de la Cruz',
+                'email' => 'anterior@example.test',
+                'password' => Hash::make('password'),
+            ]);
+        } finally {
+            $migration->up();
+        }
+
+        $this->assertSame('Ana María de la Cruz', User::findOrFail($id)->fullName());
+    }
+
+    public function test_public_registration_does_not_require_a_profile_and_cannot_assign_admin_role(): void
+    {
+        $this->get('/registro')->assertOk()
+            ->assertDontSee('name="nombre1"', false)->assertDontSee('name="nombre_completo"', false)
+            ->assertDontSee('name="telefono"', false);
+
         $this->post('/registro', [
-            'nombre_completo' => 'Cliente de prueba',
             'email' => 'cliente@example.test',
-            'telefono' => '3000000000',
             'password' => 'clave-de-prueba',
             'password_confirmation' => 'clave-de-prueba',
             'is_admin' => true,
+            'accept_terms' => '1',
+            'accept_privacy' => '1',
+            'terms_version' => config('zaza.consent_versions.terms'),
+            'privacy_version' => config('zaza.consent_versions.privacy'),
         ])->assertRedirect('/');
 
-        $this->assertDatabaseHas('users', ['email' => 'cliente@example.test', 'is_admin' => false]);
+        $this->assertDatabaseHas('users', [
+            'email' => 'cliente@example.test', 'is_admin' => false, 'telefono' => null,
+            'nombre1' => null, 'nombre2' => null, 'apellido1' => null, 'apellido2' => null,
+        ]);
+        $this->assertAuthenticated();
+        $this->get('/cuenta')->assertOk()->assertSee('Nombre sin registrar');
     }
 
     public function test_health_records_valid_pings(): void

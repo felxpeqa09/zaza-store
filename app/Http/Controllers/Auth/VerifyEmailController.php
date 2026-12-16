@@ -10,7 +10,7 @@ use Illuminate\Http\RedirectResponse;
 class VerifyEmailController extends Controller
 {
     /**
-     * Mark the authenticated user's email address as verified.
+     * Marca como verificado el correo electrónico del usuario autenticado.
      */
     public function __invoke(EmailVerificationRequest $request): RedirectResponse
     {

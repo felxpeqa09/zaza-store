@@ -5,6 +5,17 @@ export function liveSearch() {
     return {
         results: [],
         message: '',
+        isOpen: false,
+        openSearch() {
+            this.$refs.dialog.showModal();
+            this.isOpen = true;
+            this.$refs.input.focus({ preventScroll: true });
+        },
+        afterClose() {
+            this.isOpen = false;
+            this.change('');
+            this.$refs.trigger.focus({ preventScroll: true });
+        },
         change(value) {
             clearTimeout(timer);
             pending?.abort();
@@ -12,7 +23,7 @@ export function liveSearch() {
             this.message = '';
 
             const term = value.trim();
-            if (!term) return;
+            if (Array.from(term).length < 3) return;
 
             timer = setTimeout(() => this.search(term), 250);
         },
@@ -41,14 +52,54 @@ export function liveSearch() {
     };
 }
 
+export function catalogResults() {
+    return {
+        busy: false,
+        error: '',
+
+        async loadMore(link) {
+            if (this.busy) return;
+            this.busy = true;
+            this.error = '';
+
+            try {
+                const response = await fetch(link.href);
+                if (!response.ok) throw new Error('Catalog request failed');
+
+                const document = new DOMParser().parseFromString(await response.text(), 'text/html');
+                const results = document.querySelector('[data-catalog-results]');
+                if (!results) throw new Error('Catalog results missing');
+
+                const cards = [...(results.querySelector('[data-catalog-grid]')?.children ?? [])];
+                const grid = this.$refs.grid;
+                grid.append(...cards);
+                const count = grid.childElementCount;
+                this.$refs.count.textContent = count === 1 ? '1 artículo mostrado' : `${count} artículos mostrados`;
+
+                const next = results.querySelector('[data-catalog-more]');
+                if (next) link.href = next.href;
+                else link.remove();
+
+                cards[0]?.querySelector('.zaza-product-link')?.focus({ preventScroll: true });
+            } catch {
+                this.error = 'No pudimos cargar más artículos. Intenta de nuevo.';
+            } finally {
+                this.busy = false;
+            }
+        },
+    };
+}
+
 export function productSelection(images, colors, variants) {
+    const initialColor = colors.find(option => variants.some(variant => variant.color === option.id && variant.stock > 0))
+        ?? colors[0];
+
     return {
         images,
         colors,
         variants,
         image: images[0],
-        color: colors.find(option => variants.some(variant => variant.color === option.id && variant.stock > 0))?.id
-            ?? colors[0]?.id ?? null,
+        color: initialColor?.id ?? null,
         selected: null,
         quantity: 1,
         init() {

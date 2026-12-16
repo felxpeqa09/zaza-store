@@ -5,7 +5,7 @@
             <x-account-avatar :profile="$profile" />
             <div>
                 <h1 class="zaza-heading mb-2">Mi cuenta</h1>
-                <p class="h5 mb-0">{{ $profile->nombre_completo }}</p>
+                <p class="h5 mb-0">{{ $profile->fullName() ?? 'Nombre sin registrar' }}</p>
             </div>
             <a class="btn btn-light zaza-button" href="{{ route('account.edit') }}">CONFIGURAR CUENTA</a>
         </div>

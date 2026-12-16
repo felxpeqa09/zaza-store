@@ -1,8 +1,12 @@
 <?php
 
 return [
-    'map_embed_url' => env('ZAZA_MAP_EMBED_URL'),
     'currency' => 'COP',
+    'consent_versions' => [
+        'terms' => '1',
+        'privacy' => '1',
+    ],
+    'catalog_cache_store' => env('CATALOG_CACHE_STORE', 'file'),
     'catalog_disk' => env('CATALOG_DISK', 'public'),
     'health_token' => env('HEALTH_TOKEN'),
     'admin' => [

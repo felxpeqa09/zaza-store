@@ -15,9 +15,22 @@
                 <form method="post" action="{{ route('account.update') }}" enctype="multipart/form-data">
                     @csrf
                     @method('patch')
-                    <x-auth-field name="nombre_completo" label="Nombre y apellidos" :value="$profile->nombre_completo" autocomplete="name" />
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <x-auth-field name="nombre1" label="Primer nombre" :value="$profile->nombre1" :required="false" autocomplete="given-name" maxlength="255" />
+                            <x-auth-field name="nombre2" label="Segundo nombre (opcional)" :value="$profile->nombre2" :required="false" autocomplete="additional-name" maxlength="255" />
+                        </div>
+                        <div class="col-sm-6">
+                            <x-auth-field name="apellido1" label="Primer apellido" :value="$profile->apellido1" :required="false" autocomplete="family-name" maxlength="255" />
+                            <x-auth-field name="apellido2" label="Segundo apellido (opcional)" :value="$profile->apellido2" :required="false" maxlength="255" />
+                        </div>
+                    </div>
                     <x-auth-field name="email" label="Correo electrónico" type="email" :value="$profile->email" autocomplete="email" />
-                    <x-auth-field name="telefono" label="Teléfono" type="tel" :value="$profile->telefono" autocomplete="tel" />
+                    <x-auth-field name="email_change_password" label="Contraseña actual para cambiar el correo" type="password" autocomplete="current-password" :required="false" />
+                    @if ($profile->pending_email)
+                        <p class="small">Sigue pendiente la confirmación del nuevo correo.</p>
+                    @endif
+                    <x-auth-field name="telefono" label="Teléfono" type="tel" :value="$profile->telefono" :required="false" autocomplete="tel" maxlength="32" />
                     <x-auth-field name="genero" label="Género (opcional)" :value="$profile->genero" :required="false" maxlength="80" />
                     <label class="form-label" for="direccion">Dirección (opcional)</label>
                     <textarea class="form-control zaza-address" id="direccion" name="direccion" rows="2" maxlength="500"
